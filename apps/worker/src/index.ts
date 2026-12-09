@@ -9,6 +9,9 @@ import { exchangeRateRoutes } from "./features/exchange-rates/route";
 import { investmentRoutes } from "./features/investments/route";
 import { invoiceRoutes } from "./features/invoices/route";
 import { manualAssetRoutes } from "./features/manual-assets/route";
+import { manualHoldingRoutes } from "./features/manual-holdings/route";
+import { refreshDueManualHoldings } from "./features/manual-holdings/service";
+import { refreshExchangeRatesIfDue } from "./features/exchange-rates/service";
 import { manualTransactionRoutes } from "./features/manual-transactions/route";
 import { createMcpRoutes } from "./features/mcp/route";
 import { netWorthRoutes } from "./features/net-worth/route";
@@ -44,6 +47,7 @@ api.use("*", demoReadOnlyMiddleware);
 api.use("/connectors/:connectorId/*", connectorContextMiddleware);
 
 api.route("/", manualAssetRoutes);
+api.route("/", manualHoldingRoutes);
 api.route("/", manualTransactionRoutes);
 api.route("/", exchangeRateRoutes);
 api.route("/", invoiceRoutes);
@@ -68,12 +72,31 @@ app.use("/mcp", accessMiddleware);
 app.route("/mcp", createMcpRoutes(api));
 app.get("*", async (c) => c.env.ASSETS.fetch(c.req.raw));
 
+async function refreshScheduledMarketData(env: Env) {
+  try {
+    await refreshExchangeRatesIfDue(env.DB);
+    await refreshDueManualHoldings(env.DB, {
+      quoteSource: env.STOCK_QUOTE_SOURCE,
+    });
+  } catch (error) {
+    console.warn(
+      JSON.stringify({
+        event: "market_data_refresh_failed",
+        error: error instanceof Error ? error.name : "UNKNOWN_ERROR",
+      }),
+    );
+  }
+}
+
 export default {
   fetch: app.fetch,
   async scheduled(_controller, env, ctx) {
     ctx.waitUntil(enqueueScheduledSync(env));
     // Demo deployments never start background work.
-    if (!isDemoMode(env)) ctx.waitUntil(safelyKickAiClassification(env));
+    if (!isDemoMode(env)) {
+      ctx.waitUntil(safelyKickAiClassification(env));
+      ctx.waitUntil(refreshScheduledMarketData(env));
+    }
   },
   async queue(batch: MessageBatch<SyncQueueMessage>, env) {
     await consumeScheduledSyncQueue(batch, env);

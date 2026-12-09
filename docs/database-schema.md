@@ -8,10 +8,10 @@
 
 ## 目錄
 
-- Tables：36
-- Explicit indexes：48
+- Tables：37
+- Explicit indexes：49
 - Other objects：0
-- Migrations：80
+- Migrations：81
 
 ## Tables
 
@@ -39,6 +39,7 @@
 | [`invoice_transaction_preferences`](#invoice_transaction_preferences) | 使用者對電子發票與銀行交易是否關聯的決策。 | 5 | 2 | 2 |
 | [`invoices`](#invoices) | 電子發票的抬頭與總額主檔。 | 11 | 0 | 2 |
 | [`manual_assets`](#manual_assets) | 使用者手動登錄、無法由銀行或投資連接器同步的資產。 | 6 | 0 | 0 |
+| [`manual_holdings`](#manual_holdings) | 使用者自行登錄的美股持股。集保 e存摺不含券商複委託，這裡用來把海外股票計入投資與淨資產。 | 12 | 0 | 1 |
 | [`manual_sync_runs`](#manual_sync_runs) | 使用者按下同步後交由 Queue consumer 執行的背景手動同步，讓前端離開或重新整理不影響同步。 | 11 | 0 | 2 |
 | [`net_worth_history`](#net_worth_history) | 按日期保存的淨資產或資產類別歷史數值，用於圖表與歷史查詢。 | 6 | 0 | 2 |
 | [`notification_preferences`](#notification_preferences) | 此單一部署的同步推播偏好設定。 | 6 | 0 | 0 |
@@ -1226,6 +1227,57 @@ CREATE TABLE "manual_assets" (
 , currency TEXT NOT NULL DEFAULT 'TWD')
 ```
 
+### `manual_holdings`
+
+> 用途：使用者自行登錄的美股持股。集保 e存摺不含券商複委託，這裡用來把海外股票計入投資與淨資產。
+> 注意：市值由排程或讀取匯率時依公開報價更新，寫入 investment_positions（connector_id 為 manual-us）與當天的 net_worth_history。不寫 cost_basis，避免被當成直接券商而打斷股票成本線。同一市場、代號與帳戶名稱只能有一筆。
+
+#### Columns
+
+| 順序 | 欄位 | 意義 | SQLite type | 可為 NULL | 預設值 | PK 順序 | Generated |
+| ---: | --- | --- | --- | :---: | --- | ---: | --- |
+| 1 | `id` | 手動持股的系統識別碼。 | TEXT | NO | — | 1 | — |
+| 2 | `market` | 市場。目前只接受 US。 | TEXT | NO | — | — | — |
+| 3 | `symbol` | 美股代號，以大寫儲存。 | TEXT | NO | — | — | — |
+| 4 | `name` | 報價來源提供的名稱；還沒有報價時為 NULL。 | TEXT | YES | — | — | — |
+| 5 | `account_label` | 使用者填的帳戶名稱，用來區分同一代號的不同帳戶。 | TEXT | NO | — | — | — |
+| 6 | `shares` | 股數，必須大於 0。 | REAL | NO | — | — | — |
+| 7 | `avg_cost` | 平均成本，幣別見 cost_currency。 | REAL | NO | — | — | — |
+| 8 | `cost_currency` | 平均成本的幣別，USD 或 TWD。 | TEXT | NO | — | — | — |
+| 9 | `last_price` | 最近一次美元報價；還沒有報價時為 NULL，該持股不計入淨資產。 | REAL | YES | — | — | — |
+| 10 | `priced_at` | 最近一次成功報價的時間。 | TEXT | YES | — | — | — |
+| 11 | `created_at` | 持股建立的時間。 | TEXT | NO | — | — | — |
+| 12 | `updated_at` | 持股最後修改或報價的時間。 | TEXT | NO | — | — | — |
+
+#### Foreign keys
+
+—
+
+#### Indexes
+
+| Index | Unique | Partial | 欄位 | 定義 |
+| --- | :---: | :---: | --- | --- |
+| `idx_manual_holdings_account_symbol` | 是 | 否 | `market`, `symbol`, `account_label` | `CREATE UNIQUE INDEX idx_manual_holdings_account_symbol<br>  ON manual_holdings (market, symbol, account_label)` |
+
+#### DDL
+
+```sql
+CREATE TABLE manual_holdings (
+  id TEXT PRIMARY KEY NOT NULL,
+  market TEXT NOT NULL CHECK (market = 'US'),
+  symbol TEXT NOT NULL CHECK (length(symbol) BETWEEN 1 AND 10),
+  name TEXT,
+  account_label TEXT NOT NULL CHECK (length(account_label) BETWEEN 1 AND 40),
+  shares REAL NOT NULL CHECK (shares > 0),
+  avg_cost REAL NOT NULL CHECK (avg_cost >= 0),
+  cost_currency TEXT NOT NULL CHECK (cost_currency IN ('USD', 'TWD')),
+  last_price REAL CHECK (last_price IS NULL OR last_price > 0),
+  priced_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)
+```
+
 ### `manual_sync_runs`
 
 > 用途：使用者按下同步後交由 Queue consumer 執行的背景手動同步，讓前端離開或重新整理不影響同步。
@@ -1291,7 +1343,7 @@ CREATE TABLE manual_sync_runs (
 | 2 | `date` | 此數值所代表的日期。 | TEXT | NO | — | — | — |
 | 3 | `net_worth` | 該日期與資產類型的金額；手動資產保留其設定幣別，其餘讀模型通常以 TWD 表示。 | INTEGER | NO | — | — | — |
 | 4 | `asset_type` | 資產類型，例如 total、deposit、stock、tw_stock、fund、crypto 或手動資產 id；tw_stock 是直接券商的台股市值，圖表查詢與集保台股 stock 合併，集保有資料的日期以集保為準。 | TEXT | NO | 'total' | — | — |
-| 5 | `source` | 數值來源，例如 bank、manual 或 connector ID；股票有集保的台股市值，以及直接券商（sinotrade）的台股 tw_stock 與海外帳戶台幣市值 stock。 | TEXT | NO | — | — | — |
+| 5 | `source` | 數值來源，例如 bank、manual 或 connector ID；股票有集保的台股市值，以及直接券商（sinotrade）的台股 tw_stock 與海外帳戶台幣市值 stock。manual-us 是手動美股當天的台幣市值，asset_type 為 stock，不計入券商海外成本的起算日。 | TEXT | NO | — | — | — |
 | 6 | `snapshotted_at` | 此歷史點實際建立或重算的時間。 | TEXT | NO | — | — | — |
 
 #### Foreign keys
@@ -1988,6 +2040,7 @@ Migration 是 schema 演進的 source of truth；若要了解某欄位的變更�
 - [`0080_investment_keyword_etf_boundary.sql`](../apps/worker/migrations/0080_investment_keyword_etf_boundary.sql)
 - [`0081_unify_unbilled_card_posted.sql`](../apps/worker/migrations/0081_unify_unbilled_card_posted.sql)
 - [`0082_invoice_matching_rules.sql`](../apps/worker/migrations/0082_invoice_matching_rules.sql)
+- [`0083_manual_holdings.sql`](../apps/worker/migrations/0083_manual_holdings.sql)
 
 ## 程式碼導覽
 

@@ -50,6 +50,14 @@ const ENDPOINT_NOTES: Record<string, string> = {
   "GET /exchange-rates/currencies": "已記錄的幣別。",
   "POST /exchange-rates/refresh": "立即更新匯率。",
   "GET /manual-assets": "手動記錄的其他資產。",
+  "GET /manual-holdings":
+    "手動登錄的美股持股。市值為美元，計入投資與淨資產；尚未取得報價時不估值。",
+  "POST /manual-holdings":
+    "新增一筆美股。body：market（US）、symbol、accountLabel、shares、avgCost、costCurrency（USD 或 TWD）。同一帳戶與代號只能有一筆。",
+  "POST /manual-holdings/refresh":
+    "立即更新手動美股報價，並以目前 USD/TWD 匯率重算台幣市值。",
+  "PUT /manual-holdings/:id": "修改手動美股。body 為 POST 欄位的任意非空子集。",
+  "DELETE /manual-holdings/:id": "刪除一筆手動美股。",
   "POST /manual-assets":
     "新增手動資產。body：name、category（請使用 real_estate 不動產、insurance 保險、vehicle 交通工具、other 其他，網頁版依此顯示類別名稱）、note?、currency（TWD、USD、JPY、EUR，預設 TWD）、value、date（YYYY-MM-DD）。",
   "PUT /manual-assets/:id":

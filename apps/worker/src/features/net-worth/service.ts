@@ -1,3 +1,4 @@
+import { loadManualUsCostAdjustment } from "../manual-holdings/repository";
 import {
   calculateBankDepositValue,
   findBankHistoryDateBounds,
@@ -175,13 +176,63 @@ export function buildStockCostHistory(inputs: StockCostInputs) {
   });
 }
 
+type ChartRow = {
+  date: string;
+  netWorth: number;
+  assetType: string;
+  source: string;
+};
+
+/**
+ * 手動美股的市值已在股票走勢裡。券商成本線存在時，從手動美股第一次計入市值那天起
+ * 加上目前持股的台幣成本，避免未實現損益把整筆市值當成獲利。沒有券商成本線時不另造一條。
+ */
+export function applyManualUsHoldingCost(
+  rows: ChartRow[],
+  manual: { startDate: string; costTwd: number } | null,
+): ChartRow[] {
+  if (!manual || !rows.some((row) => row.assetType === "stock_cost"))
+    return rows;
+  const costTwd = Math.round(manual.costTwd);
+  const adjusted = rows.map((row) =>
+    row.assetType === "stock_cost" && row.date >= manual.startDate
+      ? { ...row, netWorth: row.netWorth + costTwd }
+      : row,
+  );
+  if (
+    adjusted.some(
+      (row) => row.assetType === "stock_cost" && row.date === manual.startDate,
+    )
+  )
+    return adjusted;
+  const prior = rows.reduce<ChartRow | undefined>((latest, row) => {
+    if (row.assetType !== "stock_cost" || row.date >= manual.startDate)
+      return latest;
+    return !latest || row.date > latest.date ? row : latest;
+  }, undefined);
+  if (!prior) return adjusted;
+  return [
+    ...adjusted,
+    {
+      date: manual.startDate,
+      netWorth: prior.netWorth + costTwd,
+      assetType: "stock_cost",
+      source: "cost",
+    },
+  ];
+}
+
 export async function getNetWorthChartHistory(db: D1Database) {
-  const [rows, taiwanStock, costInputs] = await Promise.all([
+  const [rows, taiwanStock, costInputs, manualCost] = await Promise.all([
     listNetWorthChartHistory(db),
     listTaiwanStockChartHistory(db),
     loadStockCostInputs(db),
+    loadManualUsCostAdjustment(db),
   ]);
-  return [...rows, ...taiwanStock, ...buildStockCostHistory(costInputs)].sort(
+  return applyManualUsHoldingCost(
+    [...rows, ...taiwanStock, ...buildStockCostHistory(costInputs)],
+    manualCost,
+  ).sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
       a.source.localeCompare(b.source) ||

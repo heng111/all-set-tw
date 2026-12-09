@@ -25,6 +25,8 @@ export interface Env {
   POLICY_AUD?: string;
   POLICY_AUDS?: string;
   DEMO_MODE?: string | boolean;
+  /** `yahoo`、`stooq`，或含 `{symbol}` 的報價網址。省略時先 Yahoo 再 Stooq。 */
+  STOCK_QUOTE_SOURCE?: string;
   LOCAL_DEV_MODE?: string | boolean;
   CTBC_API_RELAY_URL?: string;
   CTBC_API_RELAY_TOKEN?: string;

@@ -22,6 +22,8 @@ export interface ManualAssetRow {
   date?: string;
 }
 
+export type { ManualHolding } from "@taiwan-fin-hub/shared";
+
 export interface ManualAssetHistoryEntry {
   date: string;
   value: number;

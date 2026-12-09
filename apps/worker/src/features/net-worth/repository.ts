@@ -365,9 +365,10 @@ export async function loadStockCostInputs(db: D1Database) {
         )`,
       ),
       // 海外市值從這天才進入走勢；之前的海外成本由成交回推。
+      // 手動美股的市值也寫在 stock，但不代表券商海外部位已進入走勢。
       db.prepare(
         `SELECT MIN(date) AS date FROM net_worth_history
-       WHERE asset_type = 'stock' AND source != 'tdcc'`,
+       WHERE asset_type = 'stock' AND source NOT IN ('tdcc', 'manual-us')`,
       ),
     ]);
   const rates = await createDrizzle(db)

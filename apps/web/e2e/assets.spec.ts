@@ -78,6 +78,7 @@ test.beforeEach(async ({ page }) => {
       date: "2026-08-03",
     },
   ];
+  const manualHoldings: Array<Record<string, unknown>> = [];
   const manualAssetHistory = new Map([
     ["home", [{ date: "2026-08-03", value: 1_600_000 }]],
   ]);
@@ -267,6 +268,37 @@ test.beforeEach(async ({ page }) => {
         input,
       );
       body = { success: true };
+    } else if (path === "/api/manual-holdings" && method === "GET")
+      body = manualHoldings;
+    else if (path === "/api/manual-holdings" && method === "POST") {
+      const input = route.request().postDataJSON();
+      const shares = Number(input.shares);
+      const holding = {
+        id: "holding-1",
+        market: "US",
+        symbol: String(input.symbol).toUpperCase(),
+        name: null,
+        accountLabel: input.accountLabel,
+        shares,
+        avgCost: input.avgCost,
+        costCurrency: input.costCurrency,
+        currency: "USD",
+        lastPrice: 250,
+        marketValue: shares * 250,
+        pricedAt: "2026-12-09T01:00:00.000Z",
+        createdAt: "2026-12-09T01:00:00.000Z",
+        updatedAt: "2026-12-09T01:00:00.000Z",
+      };
+      manualHoldings.push(holding);
+      body = { id: holding.id };
+    } else if (
+      path.startsWith("/api/manual-holdings/") &&
+      method === "DELETE"
+    ) {
+      const id = path.split("/")[3];
+      const index = manualHoldings.findIndex((holding) => holding.id === id);
+      if (index >= 0) manualHoldings.splice(index, 1);
+      body = { success: true };
     } else if (path === "/api/exchange-rates")
       body = [
         { currency: "USD", rateTwd: 32, updatedAt: "2026-08-08" },
@@ -323,6 +355,20 @@ test("資產清冊區分待繳與未知金額，並可新增手動資產", async
   await expect(
     page.getByRole("heading", { name: "投資組合", exact: true }),
   ).toBeVisible();
+  const manualStocks = page
+    .getByRole("region", { name: "手動美股" })
+    .filter({ visible: true });
+  await manualStocks.getByRole("button", { name: "新增", exact: true }).click();
+  await manualStocks.getByLabel("代號").fill("AAPL");
+  await manualStocks.getByLabel("帳戶名稱").fill("外幣交割");
+  await manualStocks.getByLabel("股數").fill("4");
+  await manualStocks.getByLabel("平均成本").fill("100");
+  await manualStocks.getByRole("button", { name: "儲存", exact: true }).click();
+  await expect(manualStocks.getByText("外幣交割 · 4 股")).toBeVisible();
+  await expect(manualStocks.getByText("US$1,000.00")).toBeVisible();
+  await manualStocks.getByRole("button", { name: "刪除 AAPL" }).click();
+  await manualStocks.getByRole("button", { name: "刪除", exact: true }).click();
+  await expect(manualStocks.getByText("尚未登錄美股。")).toBeVisible();
   await page.getByRole("tab", { name: "交易紀錄", exact: true }).click();
   await expect(page.getByText("買進 · 2026/8/1 · 100 股")).toBeVisible();
   await expect(
