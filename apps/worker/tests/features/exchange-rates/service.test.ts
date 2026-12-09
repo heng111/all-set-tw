@@ -11,9 +11,12 @@ import {
 } from "../../../src/db";
 import {
   ExchangeRateProviderError,
+  ensureUsdExchangeRate,
+  exchangeRateRefreshDue,
   getExchangeRateCurrencies,
   getExchangeRates,
   refreshExchangeRates,
+  refreshExchangeRatesIfDue,
 } from "../../../src/features/exchange-rates/service";
 
 const now = "2026-10-08T00:00:00.000Z";
@@ -261,5 +264,32 @@ describe("資產幣別匯率與更新完整性（隔離 D1）", () => {
       refreshExchangeRates(db, providerFetcher({ HKD: 0.25 })),
     ).rejects.toThrow();
     expect(await getExchangeRates(db)).toEqual(before);
+  });
+
+  it("缺少 USD 時自動補上，同一台北日不再向來源抓取", async () => {
+    const db = harness.binding;
+    let calls = 0;
+    const fetcher: typeof fetch = async (input, init) => {
+      calls += 1;
+      return providerFetcher()(input, init);
+    };
+
+    const filled = await ensureUsdExchangeRate(db, fetcher);
+    expect(filled.filled).toBe(true);
+    expect(filled.rates.find((rate) => rate.currency === "USD")?.rateTwd).toBe(
+      32,
+    );
+    expect(calls).toBe(1);
+
+    const again = await refreshExchangeRatesIfDue(
+      db,
+      fetcher,
+      new Date("2026-10-08T12:00:00.000Z"),
+    );
+    expect(again.find((rate) => rate.currency === "USD")?.rateTwd).toBe(32);
+    expect(calls).toBe(1);
+    expect(
+      exchangeRateRefreshDue(again, new Date("2026-10-09T00:00:00.000Z")),
+    ).toBe(true);
   });
 });

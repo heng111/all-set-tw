@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   assetExchangeRateCurrencies,
   DEFAULT_EXCHANGE_CURRENCIES,
+  taipeiDateKey,
 } from "@taiwan-fin-hub/shared";
 import {
   listAssetCurrencyAmounts,
@@ -33,6 +34,54 @@ export function getExchangeRates(db: D1Database) {
 
 export async function getExchangeRateCurrencies(db: D1Database) {
   return assetExchangeRateCurrencies(await listAssetCurrencyAmounts(db));
+}
+
+export function exchangeRateRefreshDue(
+  rates: ReadonlyArray<{
+    currency: string;
+    updatedAt: string;
+    rateTwd?: number;
+  }>,
+  now: Date,
+) {
+  const usd = rates.find((rate) => rate.currency === "USD");
+  if (!usd || (usd.rateTwd != null && usd.rateTwd <= 0)) return true;
+  const updated = new Date(usd.updatedAt);
+  if (Number.isNaN(updated.getTime())) return true;
+  return taipeiDateKey(updated) < taipeiDateKey(now);
+}
+
+/** 還沒有 USD 匯率時才向來源抓取，讓外幣餘額在下一次讀取就能計入淨資產。 */
+export async function ensureUsdExchangeRate(
+  db: D1Database,
+  fetcher: typeof fetch = fetch,
+) {
+  const current = await listExchangeRates(db);
+  const usd = current.find((rate) => rate.currency === "USD");
+  if (usd && usd.rateTwd > 0) return { rates: current, filled: false };
+  try {
+    return { rates: await refreshExchangeRates(db, fetcher), filled: true };
+  } catch (error) {
+    if (error instanceof ExchangeRateProviderError)
+      return { rates: current, filled: false };
+    throw error;
+  }
+}
+
+/** 排程每天（台北日）更新一次；來源暫時失敗時保留既有匯率。 */
+export async function refreshExchangeRatesIfDue(
+  db: D1Database,
+  fetcher: typeof fetch = fetch,
+  now = new Date(),
+) {
+  const current = await listExchangeRates(db);
+  if (!exchangeRateRefreshDue(current, now)) return current;
+  try {
+    return await refreshExchangeRates(db, fetcher);
+  } catch (error) {
+    if (error instanceof ExchangeRateProviderError) return current;
+    throw error;
+  }
 }
 
 export async function refreshExchangeRates(

@@ -396,6 +396,24 @@
         "created_at": "手動資產建立的時間。"
       }
     },
+    "manual_holdings": {
+      "description": "使用者自行登錄的美股持股。集保 e存摺不含券商複委託，這裡用來把海外股票計入投資與淨資產。",
+      "notes": "市值由排程或讀取匯率時依公開報價更新，寫入 investment_positions（connector_id 為 manual-us）與當天的 net_worth_history。不寫 cost_basis，避免被當成直接券商而打斷股票成本線。同一市場、代號與帳戶名稱只能有一筆。",
+      "columns": {
+        "id": "手動持股的系統識別碼。",
+        "market": "市場。目前只接受 US。",
+        "symbol": "美股代號，以大寫儲存。",
+        "name": "報價來源提供的名稱；還沒有報價時為 NULL。",
+        "account_label": "使用者填的帳戶名稱，用來區分同一代號的不同帳戶。",
+        "shares": "股數，必須大於 0。",
+        "avg_cost": "平均成本，幣別見 cost_currency。",
+        "cost_currency": "平均成本的幣別，USD 或 TWD。",
+        "last_price": "最近一次美元報價；還沒有報價時為 NULL，該持股不計入淨資產。",
+        "priced_at": "最近一次成功報價的時間。",
+        "created_at": "持股建立的時間。",
+        "updated_at": "持股最後修改或報價的時間。"
+      }
+    },
     "net_worth_history": {
       "description": "按日期保存的淨資產或資產類別歷史數值，用於圖表與歷史查詢。",
       "notes": "這是由銀行餘額、投資持倉與手動資產等來源整理出的讀模型，不是單一連接器的原始資料。",
@@ -404,7 +422,7 @@
         "date": "此數值所代表的日期。",
         "net_worth": "該日期與資產類型的金額；手動資產保留其設定幣別，其餘讀模型通常以 TWD 表示。",
         "asset_type": "資產類型，例如 total、deposit、stock、tw_stock、fund、crypto 或手動資產 id；tw_stock 是直接券商的台股市值，圖表查詢與集保台股 stock 合併，集保有資料的日期以集保為準。",
-        "source": "數值來源，例如 bank、manual 或 connector ID；股票有集保的台股市值，以及直接券商（sinotrade）的台股 tw_stock 與海外帳戶台幣市值 stock。",
+        "source": "數值來源，例如 bank、manual 或 connector ID；股票有集保的台股市值，以及直接券商（sinotrade）的台股 tw_stock 與海外帳戶台幣市值 stock。manual-us 是手動美股當天的台幣市值，asset_type 為 stock，不計入券商海外成本的起算日。",
         "snapshotted_at": "此歷史點實際建立或重算的時間。"
       }
     },

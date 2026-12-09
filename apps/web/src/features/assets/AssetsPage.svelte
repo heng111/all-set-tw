@@ -75,10 +75,8 @@
   const exchangeCount = $derived(
     new Set(cryptoPositions.map((row) => row.connectorId)).size,
   );
-  // 證券持倉都賣光時仍保留投資入口，交易紀錄分頁才看得到歷史交易。
-  const showInvestments = $derived(
-    securityPositions.length > 0 || (trades.data?.length ?? 0) > 0,
-  );
+  // 手動美股的新增入口在投資面板；沒有同步持倉時也要進得去。
+  const showInvestments = true;
   const loading = $derived(
     bank.isPending ||
       investments.isPending ||
@@ -406,6 +404,7 @@
             />
           {:else if activeItem?.kind === "investments"}
             <InvestmentWorkspace
+              {api}
               positions={securityPositions}
               rates={rateLookup}
               trades={trades.data ?? []}
@@ -533,6 +532,7 @@
               </strong>
             </div>
             <InvestmentWorkspace
+              {api}
               positions={securityPositions}
               rates={rateLookup}
               trades={trades.data ?? []}

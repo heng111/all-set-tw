@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/svelte-query";
 import type { ApiClient } from "@/shared/api/client";
 import { queryKeys } from "@/shared/api/query-keys";
+import type { ManualHolding } from "@taiwan-fin-hub/shared";
 import type {
   ExchangeRateRow,
   ManualAssetHistoryEntry,
@@ -27,6 +28,12 @@ export const manualAssetHistoryQuery = (
         `/api/manual-assets/${assetId}/history`,
       ),
     enabled: Boolean(assetId),
+  });
+
+export const manualHoldingsQuery = (getApi: ApiProvider) =>
+  queryOptions({
+    queryKey: queryKeys.manualHoldings,
+    queryFn: () => getApi().get<ManualHolding[]>("/api/manual-holdings"),
   });
 
 export const exchangeRatesQuery = (getApi: ApiProvider) =>

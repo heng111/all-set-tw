@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { MANUAL_US_HOLDING_SOURCE } from "@taiwan-fin-hub/shared";
   import type {
     InvestmentRow,
     InvestmentTransactionRow,
   } from "@/data/investments/types";
+  import type { ApiClient } from "@/shared/api/client";
   import { formatCurrency } from "@/shared/format/financial";
   import {
     tradeAmountText,
@@ -10,9 +12,11 @@
     tradeSummary,
   } from "../model/investment-display";
   import InvestmentHoldings from "./InvestmentHoldings.svelte";
+  import ManualHoldings from "./ManualHoldings.svelte";
   import { listedHoldingCount } from "@/data/investments/holding-groups";
 
   let {
+    api,
     positions,
     rates,
     trades,
@@ -21,6 +25,7 @@
     tradesError = false,
     compact = false,
   }: {
+    api: ApiClient;
     positions: InvestmentRow[];
     rates: Readonly<Record<string, number>>;
     trades: InvestmentTransactionRow[];
@@ -29,6 +34,11 @@
     tradesError?: boolean;
     compact?: boolean;
   } = $props();
+
+  // 手動美股在上方的表單維護，這裡只列同步來的持倉，避免同一筆出現兩次。
+  const syncedPositions = $derived(
+    positions.filter((row) => row.connectorId !== MANUAL_US_HOLDING_SOURCE),
+  );
 
   let tab = $state<"holdings" | "transactions">("holdings");
 
@@ -85,10 +95,13 @@
 
   <div class={compact ? "" : "min-h-0 flex-1 overflow-y-auto px-5 pb-4"}>
     {#if tab === "holdings"}
-      {#if positions.length === 0}
-        <p class="py-8 text-center text-sm text-subtle">尚無投資持倉。</p>
+      <ManualHoldings {api} />
+      {#if syncedPositions.length === 0}
+        <p class="py-6 text-center text-sm text-subtle">
+          沒有從資料來源同步的持倉。
+        </p>
       {:else}
-        <InvestmentHoldings {positions} {rates} />
+        <InvestmentHoldings positions={syncedPositions} {rates} />
       {/if}
     {:else}
       {#if tradesPending}
