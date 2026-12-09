@@ -63,24 +63,32 @@ async function quoteHolding(
   holding: ManualHoldingRecord,
   options: QuoteOptions,
 ) {
-  const quote = await quoteUsStock(
+  const result = await quoteUsStock(
     holding.symbol,
     options.fetcher,
     options.quoteSource,
   );
-  if (!quote) return holding;
   const now = (options.now ?? new Date()).toISOString();
+  if (!result.ok) {
+    await updateManualHolding(db, holding.id, {
+      quoteError: result.error,
+      updatedAt: now,
+    });
+    return { ...holding, quoteError: result.error, updatedAt: now };
+  }
   await updateManualHolding(db, holding.id, {
-    lastPrice: quote.price,
+    lastPrice: result.quote.price,
     pricedAt: now,
-    ...(quote.name ? { name: quote.name } : {}),
+    quoteError: null,
+    ...(result.quote.name ? { name: result.quote.name } : {}),
     updatedAt: now,
   });
   return {
     ...holding,
-    lastPrice: quote.price,
+    lastPrice: result.quote.price,
     pricedAt: now,
-    name: quote.name ?? holding.name,
+    quoteError: null,
+    name: result.quote.name ?? holding.name,
     updatedAt: now,
   };
 }
@@ -116,6 +124,7 @@ export async function addManualHolding(
     costCurrency: input.costCurrency,
     lastPrice: null,
     pricedAt: null,
+    quoteError: null,
     createdAt: stamp,
     updatedAt: stamp,
   };
@@ -155,7 +164,9 @@ export async function editManualHolding(
   const symbolChanged = next.symbol !== current.symbol;
   await updateManualHolding(db, id, {
     ...next,
-    ...(symbolChanged ? { lastPrice: null, pricedAt: null, name: null } : {}),
+    ...(symbolChanged
+      ? { lastPrice: null, pricedAt: null, name: null, quoteError: null }
+      : {}),
     updatedAt: now.toISOString(),
   });
   const saved = await findManualHolding(db, id);
@@ -200,12 +211,20 @@ export async function refreshDueManualHoldings(
     );
   }
   for (const holding of pending) {
-    const quote = quotes.get(holding.symbol);
-    if (!quote) continue;
+    const result = quotes.get(holding.symbol);
+    if (!result) continue;
+    if (!result.ok) {
+      await updateManualHolding(db, holding.id, {
+        quoteError: result.error,
+        updatedAt: now.toISOString(),
+      });
+      continue;
+    }
     await updateManualHolding(db, holding.id, {
-      lastPrice: quote.price,
+      lastPrice: result.quote.price,
       pricedAt: now.toISOString(),
-      ...(quote.name ? { name: quote.name } : {}),
+      quoteError: null,
+      ...(result.quote.name ? { name: result.quote.name } : {}),
       updatedAt: now.toISOString(),
     });
   }

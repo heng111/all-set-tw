@@ -11,6 +11,8 @@ import {
   addManualHolding,
   DuplicateManualHoldingError,
   editManualHolding,
+  getManualHoldings,
+  refreshDueManualHoldings,
   removeManualHolding,
 } from "../../../src/features/manual-holdings/service";
 import { getNetWorthChartHistory } from "../../../src/features/net-worth/service";
@@ -212,5 +214,65 @@ describe("手動美股市值與淨資產（隔離 D1）", () => {
         (row) => row.assetType === "stock_cost" && row.date === asOfDate,
       )?.netWorth,
     ).toBe(80_000);
+  });
+
+  it("Yahoo 拒絕時改用 Nasdaq 報價；全部失敗則留下原因而不是空白報價", async () => {
+    const yahooBlocked: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("open.er-api.com")) {
+        return Response.json({
+          result: "success",
+          base_code: "TWD",
+          time_last_update_unix: now.getTime() / 1000,
+          rates: { TWD: 1, USD: 1 / 32, JPY: 5, EUR: 1 / 36 },
+        });
+      }
+      if (url.includes("finance.yahoo.com"))
+        return new Response("Edge: Too Many Requests", { status: 429 });
+      if (url.includes("quote.cnbc.com"))
+        return new Response("Access Denied", { status: 403 });
+      if (url.includes("api.nasdaq.com"))
+        return Response.json({
+          data: {
+            symbol: "TTWO",
+            companyName: "Take-Two Interactive",
+            primaryData: { lastSalePrice: "$235.57" },
+          },
+        });
+      return new Response("missing", { status: 404 });
+    };
+    await addManualHolding(
+      harness.binding,
+      {
+        market: "US",
+        symbol: "TTWO",
+        accountLabel: "測試帳戶",
+        shares: 4,
+        avgCost: 200,
+        costCurrency: "USD",
+      },
+      { fetcher: yahooBlocked, now, quoteSource: undefined },
+    );
+    const priced = await getManualHoldings(harness.binding);
+    expect(priced[0]).toMatchObject({
+      symbol: "TTWO",
+      lastPrice: 235.57,
+      quoteError: null,
+      marketValue: 4 * 235.57,
+    });
+
+    const allDown: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("open.er-api.com")) return yahooBlocked(input);
+      return new Response("Edge: Too Many Requests", { status: 429 });
+    };
+    const refreshed = await refreshDueManualHoldings(harness.binding, {
+      fetcher: allDown,
+      now,
+      force: true,
+    });
+    expect(refreshed[0]?.lastPrice).toBe(235.57);
+    expect(refreshed[0]?.quoteError).toContain("報價來源失敗");
+    expect(refreshed[0]?.quoteError).toContain("HTTP 429");
   });
 });

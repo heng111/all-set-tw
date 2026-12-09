@@ -467,7 +467,7 @@ ATM 提款因此不會和之後的現金支出重複計算：現金轉入與銀�
 - **海外**：取快照日的來源成本，以目前匯率換算，從海外市值進入走勢那天起計入。海外市值只從開始寫入那天累積，沒有歷史股價可回補，因此更早的日期改依海外成交（`raw.market` 不是 `TW`）累加買進金額，回推到買進日。成交必須能完整解釋海外市值第一個點的成本（容許 1% 內的四捨五入與手續費差距）才回補；有海外賣出、缺金額或匯率，或有成交以外取得的持股時不回補，不猜測買進時間。
 - **尚無市值的成本**：有回補時另輸出 `stock_cost_unvalued`（與 `stock_cost` 同日逐點，海外市值進入走勢那天起為 0）。前端計算未實現損益時先從成本扣除這部分，只比較市值線涵蓋的持股，台股損益照常計算。
 - **不輸出的情況**：集保有不屬於直接券商帳戶的持股、最新快照有缺成本的持倉，或外幣缺少匯率時不輸出成本，避免市值與成本的範圍不一致。
-- **手動美股**：`manual_holdings` 由使用者登錄市場、代號、股數、平均成本與幣別、帳戶名稱。報價寫入 `investment_positions`（`connector_id = manual-us`，市值幣別 USD），不寫 `cost_basis`，因此不會變成成本線的直接券商。能換算時另寫當天 `net_worth_history`（`source = manual-us`、`asset_type = stock`）。券商成本線存在時，從這筆市值第一次大於 0 的日期起，把目前持股的台幣成本加進 `stock_cost`；持股刪光後不再加。`manual-us` 不拿來當券商海外市值的起算日。
+- **手動美股**：`manual_holdings` 由使用者登錄市場、代號、股數、平均成本與幣別、帳戶名稱。報價預設先問 Yahoo Finance（請求帶瀏覽器 User-Agent，否則 Yahoo 回 429），失敗再問 CNBC 與 Nasdaq；Stooq 的舊 CSV 網址目前回 404，只在 `STOCK_QUOTE_SOURCE=stooq` 時使用。失敗原因寫入 `quote_error`，不把錯誤當成沒有報價。成功的美元報價寫入 `investment_positions`（`connector_id = manual-us`，市值幣別 USD），不寫 `cost_basis`，因此不會變成成本線的直接券商。能換算時另寫當天 `net_worth_history`（`source = manual-us`、`asset_type = stock`）。券商成本線存在時，從這筆市值第一次大於 0 的日期起，把目前持股的台幣成本加進 `stock_cost`；持股刪光後不再加。`manual-us` 不拿來當券商海外市值的起算日。
 
 ## 匯率更新
 
