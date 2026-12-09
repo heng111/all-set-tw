@@ -138,8 +138,11 @@
   }));
 
   const refresh = createMutation(() => ({
-    mutationFn: () => api.post("/api/manual-holdings/refresh"),
-    onSuccess: () => invalidate(),
+    mutationFn: () => api.post<ManualHolding[]>("/api/manual-holdings/refresh"),
+    onSuccess: async (rows) => {
+      formError = rows.find((row) => row.quoteError)?.quoteError ?? "";
+      await invalidate();
+    },
     onError: (error) => {
       formError = messageFromError(error);
     },
@@ -229,6 +232,11 @@
                 {formatCurrency(twdValue(holding) ?? 0)}
               {/if}
             </p>
+            {#if holding.quoteError}
+              <p class="mt-1 text-caption text-coral" role="alert">
+                {holding.quoteError}
+              </p>
+            {/if}
             <div class="mt-1 flex justify-end gap-1">
               <Button
                 variant="ghost"
