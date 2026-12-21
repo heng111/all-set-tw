@@ -25,6 +25,7 @@ export type ManualHoldingRecord = {
   costCurrency: string;
   lastPrice: number | null;
   pricedAt: string | null;
+  quoteError: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -40,6 +41,7 @@ const holdingColumns = {
   costCurrency: manualHoldings.costCurrency,
   lastPrice: manualHoldings.lastPrice,
   pricedAt: manualHoldings.pricedAt,
+  quoteError: manualHoldings.quoteError,
   createdAt: manualHoldings.createdAt,
   updatedAt: manualHoldings.updatedAt,
 };
@@ -56,6 +58,7 @@ export function toManualHolding(row: ManualHoldingRecord): ManualHolding {
     costCurrency: row.costCurrency as ManualHoldingCostCurrency,
     currency: "USD",
     lastPrice: row.lastPrice,
+    quoteError: row.quoteError,
     marketValue: row.lastPrice == null ? null : row.shares * row.lastPrice,
     pricedAt: row.pricedAt,
     createdAt: row.createdAt,

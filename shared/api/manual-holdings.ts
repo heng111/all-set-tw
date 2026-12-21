@@ -35,6 +35,8 @@ export interface ManualHolding {
   /** 市值幣別。美股報價為美元。 */
   currency: "USD";
   lastPrice: number | null;
+  /** 最近一次報價失敗的原因，已含「報價來源失敗」。成功時為 null。 */
+  quoteError: string | null;
   /** 股數乘上最近報價，美元。還沒有報價時為 null，不計入淨資產。 */
   marketValue: number | null;
   pricedAt: string | null;

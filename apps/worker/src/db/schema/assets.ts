@@ -40,6 +40,7 @@ export const manualHoldings = sqliteTable(
     costCurrency: text("cost_currency").notNull(),
     lastPrice: real("last_price"),
     pricedAt: text("priced_at"),
+    quoteError: text("quote_error"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

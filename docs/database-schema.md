@@ -11,7 +11,7 @@
 - Tables：37
 - Explicit indexes：49
 - Other objects：0
-- Migrations：81
+- Migrations：82
 
 ## Tables
 
@@ -39,7 +39,7 @@
 | [`invoice_transaction_preferences`](#invoice_transaction_preferences) | 使用者對電子發票與銀行交易是否關聯的決策。 | 5 | 2 | 2 |
 | [`invoices`](#invoices) | 電子發票的抬頭與總額主檔。 | 11 | 0 | 2 |
 | [`manual_assets`](#manual_assets) | 使用者手動登錄、無法由銀行或投資連接器同步的資產。 | 6 | 0 | 0 |
-| [`manual_holdings`](#manual_holdings) | 使用者自行登錄的美股持股。集保 e存摺不含券商複委託，這裡用來把海外股票計入投資與淨資產。 | 12 | 0 | 1 |
+| [`manual_holdings`](#manual_holdings) | 使用者自行登錄的美股持股。集保 e存摺不含券商複委託，這裡用來把海外股票計入投資與淨資產。 | 13 | 0 | 1 |
 | [`manual_sync_runs`](#manual_sync_runs) | 使用者按下同步後交由 Queue consumer 執行的背景手動同步，讓前端離開或重新整理不影響同步。 | 11 | 0 | 2 |
 | [`net_worth_history`](#net_worth_history) | 按日期保存的淨資產或資產類別歷史數值，用於圖表與歷史查詢。 | 6 | 0 | 2 |
 | [`notification_preferences`](#notification_preferences) | 此單一部署的同步推播偏好設定。 | 6 | 0 | 0 |
@@ -1230,7 +1230,7 @@ CREATE TABLE "manual_assets" (
 ### `manual_holdings`
 
 > 用途：使用者自行登錄的美股持股。集保 e存摺不含券商複委託，這裡用來把海外股票計入投資與淨資產。
-> 注意：市值由排程或讀取匯率時依公開報價更新，寫入 investment_positions（connector_id 為 manual-us）與當天的 net_worth_history。不寫 cost_basis，避免被當成直接券商而打斷股票成本線。同一市場、代號與帳戶名稱只能有一筆。
+> 注意：市值由排程或讀取匯率時依公開報價更新，寫入 investment_positions（connector_id 為 manual-us）與當天的 net_worth_history。不寫 cost_basis，避免被當成直接券商而打斷股票成本線。同一市場、代號與帳戶名稱只能有一筆。報價預設先問 Yahoo Finance（須帶瀏覽器 User-Agent），失敗再問 CNBC 與 Nasdaq；失敗原因寫在 quote_error，不把 HTTP 錯誤當成沒有報價。
 
 #### Columns
 
@@ -1248,6 +1248,7 @@ CREATE TABLE "manual_assets" (
 | 10 | `priced_at` | 最近一次成功報價的時間。 | TEXT | YES | — | — | — |
 | 11 | `created_at` | 持股建立的時間。 | TEXT | NO | — | — | — |
 | 12 | `updated_at` | 持股最後修改或報價的時間。 | TEXT | NO | — | — | — |
+| 13 | `quote_error` | 最近一次報價失敗的原因；成功報價後為 NULL。畫面顯示「報價來源失敗」與此欄。 | TEXT | YES | — | — | — |
 
 #### Foreign keys
 
@@ -1275,7 +1276,7 @@ CREATE TABLE manual_holdings (
   priced_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
-)
+, quote_error TEXT)
 ```
 
 ### `manual_sync_runs`
@@ -2041,6 +2042,7 @@ Migration 是 schema 演進的 source of truth；若要了解某欄位的變更�
 - [`0081_unify_unbilled_card_posted.sql`](../apps/worker/migrations/0081_unify_unbilled_card_posted.sql)
 - [`0082_invoice_matching_rules.sql`](../apps/worker/migrations/0082_invoice_matching_rules.sql)
 - [`0083_manual_holdings.sql`](../apps/worker/migrations/0083_manual_holdings.sql)
+- [`0084_manual_holding_quote_error.sql`](../apps/worker/migrations/0084_manual_holding_quote_error.sql)
 
 ## 程式碼導覽
 
